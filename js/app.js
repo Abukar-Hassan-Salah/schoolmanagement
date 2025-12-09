@@ -75,8 +75,17 @@ const App = {
                         <a href="#" onclick="App.navigateTo('students')" class="nav-item ${this.state.currentView === 'students' ? 'active' : ''}">
                             <i data-feather="users"></i> Students
                         </a>
+                        <a href="#" onclick="App.navigateTo('classes')" class="nav-item ${this.state.currentView === 'classes' ? 'active' : ''}">
+                            <i data-feather="layers"></i> Classes
+                        </a>
+                        <a href="#" onclick="App.navigateTo('teachers')" class="nav-item ${this.state.currentView === 'teachers' ? 'active' : ''}">
+                            <i data-feather="briefcase"></i> Teachers
+                        </a>
                         <a href="#" onclick="App.navigateTo('attendance')" class="nav-item ${this.state.currentView === 'attendance' ? 'active' : ''}">
                             <i data-feather="check-circle"></i> Attendance
+                        </a>
+                        <a href="#" onclick="App.navigateTo('exams')" class="nav-item ${this.state.currentView === 'exams' ? 'active' : ''}">
+                            <i data-feather="file-text"></i> Exams
                         </a>
                         <a href="#" onclick="App.navigateTo('fees')" class="nav-item ${this.state.currentView === 'fees' ? 'active' : ''}">
                             <i data-feather="dollar-sign"></i> Finance
@@ -92,31 +101,52 @@ const App = {
                     <!-- Dynamic View Content -->
                 </main>
             </div>
+            <!-- Modal Container -->
+            <div id="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 100;">
+                <!-- Modal Content Injected Here -->
+            </div>
         `;
         feather.replace();
         this.navigateTo(this.state.currentView);
     },
 
-    navigateTo(view) {
+    navigateTo(view, data = null) {
         this.state.currentView = view;
 
-        // Update Sidebar Active state
         document.querySelectorAll('.nav-item').forEach(el => {
             el.classList.remove('active');
             if (el.textContent.toLowerCase().includes(view)) el.classList.add('active');
         });
 
         const container = document.getElementById('main-content');
-        container.innerHTML = ''; // Clear current view
+        container.innerHTML = '';
 
         switch (view) {
             case 'dashboard': this.renderDashboard(container); break;
             case 'students': this.renderStudents(container); break;
+            case 'student_profile': this.renderStudentProfile(container, data); break;
+            case 'classes': this.renderClasses(container); break;
+            case 'teachers': this.renderTeachers(container); break;
             case 'attendance': this.renderAttendance(container); break;
+            case 'exams': this.renderExams(container); break;
             case 'fees': this.renderFees(container); break;
         }
 
         feather.replace();
+    },
+
+    // --- Helpers ---
+    openModal(html) {
+        const overlay = document.getElementById('modal-overlay');
+        overlay.innerHTML = html;
+        overlay.style.display = 'flex';
+        feather.replace();
+    },
+
+    closeModal() {
+        const overlay = document.getElementById('modal-overlay');
+        overlay.style.display = 'none';
+        overlay.innerHTML = '';
     },
 
     // --- Views ---
@@ -165,7 +195,6 @@ const App = {
             </div>
         `;
 
-        // Charts
         new Chart(document.getElementById('revenueChart'), {
             type: 'line',
             data: {
@@ -245,28 +274,381 @@ const App = {
                 </td>
                 <td><span class="badge badge-success">Active</span></td>
                 <td>
-                    <button class="btn btn-secondary" onclick="alert('Profile details coming soon!')">View</button>
+                    <button class="btn btn-secondary" onclick="App.navigateTo('student_profile', ${s.id})">Profile</button>
                 </td>
             </tr>
         `).join('');
     },
 
-    handleSearch(query) {
-        const results = Store.searchStudents(query);
-        document.getElementById('studentsTableBody').innerHTML = this.generateStudentRows(results);
+    renderStudentProfile(container, studentId) {
+        const student = Store.getStudent(studentId);
+        const attendance = Store.getStudentAttendance(studentId);
+        const results = Store.getStudentResults(studentId);
+        const cls = Store.getStudentClass(student.gradeId);
+
+        // Calculate Stats
+        const totalDays = attendance.length;
+        const presentDays = attendance.filter(a => a.status === 'Present').length;
+        const attendanceRate = totalDays ? Math.round((presentDays / totalDays) * 100) : 0;
+
+        container.innerHTML = `
+            <div class="fade-in">
+                <div class="page-header">
+                    <div class="flex items-center gap-md">
+                        <button class="btn btn-secondary" onclick="App.navigateTo('students')"><i data-feather="arrow-left"></i> Back</button>
+                        <h2>Student Profile</h2>
+                    </div>
+                    <button class="btn btn-primary" onclick="App.showEditStudentModal(${student.id})">Edit Profile</button>
+                </div>
+
+                <!-- Info Cards -->
+                <div class="grid grid-cols-2 gap-lg" style="margin-bottom: 24px;">
+                    <div class="card">
+                        <h3 style="margin-bottom: 16px;">Personal Info</h3>
+                        <div class="grid grid-cols-2 gap-md text-sm">
+                            <div><span class="text-muted">Name:</span> <br> <b>${student.fullName}</b></div>
+                            <div><span class="text-muted">ID:</span> <br> #${student.id}</div>
+                            <div><span class="text-muted">Class:</span> <br> ${cls ? cls.name : 'Unassigned'}</div>
+                            <div><span class="text-muted">Parent:</span> <br> ${student.parentName}</div>
+                            <div><span class="text-muted">Phone:</span> <br> ${student.phone}</div>
+                            <div><span class="text-muted">Enrolled:</span> <br> ${student.enrollmentDate}</div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 style="margin-bottom: 16px;">Attendance Stats</h3>
+                        <div class="flex items-center gap-lg">
+                            <div style="flex: 1;">
+                                <span class="text-muted">Attendance Rate</span>
+                                <div style="font-size: 3rem; font-weight: 700; color: ${attendanceRate > 75 ? 'var(--success)' : 'var(--danger)'};">
+                                    ${attendanceRate}%
+                                </div>
+                                <span class="text-muted">${presentDays} Present / ${totalDays} Days</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Attendance Grid -->
+                <div class="card" style="margin-bottom: 24px;">
+                    <h3 style="margin-bottom: 16px;">Recent Attendance History</h3>
+                    <div class="flex gap-sm" style="flex-wrap: wrap;">
+                        ${attendance.slice(0, 30).map(a => `
+                            <div title="${a.date}: ${a.status}" 
+                                 class="attendance-dot ${a.status === 'Present' ? 'dot-present' : a.status === 'Absent' ? 'dot-absent' : 'dot-late'}"
+                                 style="width: 24px; height: 24px;">
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Exam Results -->
+                <div class="card">
+                    <h3 style="margin-bottom: 16px;">Exam Report</h3>
+                    <div class="table-container">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Exam</th>
+                                    <th>Subject</th>
+                                    <th>Score</th>
+                                    <th>Max Marks</th>
+                                    <th>Grade</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${results.length > 0 ? results.map(r => `
+                                    <tr>
+                                        <td>${r.examName}</td>
+                                        <td>${r.subject}</td>
+                                        <td><b>${r.score}</b></td>
+                                        <td>${r.maxMarks}</td>
+                                        <td><span class="badge ${r.score >= 50 ? 'badge-success' : 'badge-danger'}">
+                                            ${r.score >= 90 ? 'A' : r.score >= 70 ? 'B' : r.score >= 50 ? 'C' : 'F'}
+                                        </span></td>
+                                    </tr>
+                                `).join('') : '<tr><td colspan="5" class="text-muted">No exams recorded yet.</td></tr>'}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
     },
 
+    renderClasses(container) {
+        const classes = Store.getClasses();
+        container.innerHTML = `
+            <div class="fade-in">
+                <div class="page-header">
+                    <h2>Class Management</h2>
+                    <button class="btn btn-primary" onclick="App.showAddClassModal()">
+                        <i data-feather="plus"></i> Add Class
+                    </button>
+                </div>
+                <div class="card">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Class Name</th>
+                                <th>Assigned Teacher</th>
+                                <th>Students</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${classes.map(c => `
+                                <tr>
+                                    <td><span class="font-bold">${c.name}</span></td>
+                                    <td>${c.teacherName}</td>
+                                    <td>-</td>
+                                    <td><button class="btn btn-secondary">Edit</button></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    },
+
+    renderTeachers(container) {
+        const teachers = Store.getTeachers();
+        container.innerHTML = `
+            <div class="fade-in">
+                <div class="page-header">
+                    <h2>Staff & Teachers</h2>
+                    <button class="btn btn-primary" onclick="App.showAddTeacherModal()">
+                        <i data-feather="plus"></i> Add Teacher
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-md">
+                    ${teachers.map(t => `
+                        <div class="card">
+                            <div class="flex items-center gap-md">
+                                <div style="width: 48px; height: 48px; background: var(--border); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                    <i data-feather="user"></i>
+                                </div>
+                                <div>
+                                    <h4 style="margin-bottom: 4px;">${t.name}</h4>
+                                    <span class="badge badge-neutral">${t.subject}</span>
+                                </div>
+                            </div>
+                            <div style="margin-top: 16px; font-size: 0.875rem;" class="text-muted">
+                                <i data-feather="phone" style="width: 14px;"></i> ${t.phone}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    },
+
+    renderExams(container) {
+        const exams = Store.getExams();
+        container.innerHTML = `
+            <div class="fade-in">
+                 <div class="page-header">
+                    <h2>Exam Management</h2>
+                    <button class="btn btn-primary" onclick="App.showAddExamModal()">
+                        <i data-feather="plus"></i> Create Exam
+                    </button>
+                </div>
+                <div class="card">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Exam Name</th>
+                                <th>Subject</th>
+                                <th>Date</th>
+                                <th>Max Marks</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${exams.map(e => `
+                                <tr>
+                                    <td><span class="font-bold">${e.name}</span></td>
+                                    <td>${e.subject}</td>
+                                    <td>${e.date}</td>
+                                    <td>${e.maxMarks}</td>
+                                    <td><button class="btn btn-secondary">Input Marks</button></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    },
+
+    // --- Action Modals ---
+
     showAddStudentModal() {
-        const name = prompt("Enter Student Name:");
+        const modal = `
+            <div class="card" style="width: 400px;">
+                <h3 style="margin-bottom: 20px;">Add New Student</h3>
+                <div class="form-group"><input id="stName" placeholder="Full Name" class="form-input"></div>
+                <div class="form-group"><input id="stParent" placeholder="Parent Name" class="form-input"></div>
+                <div class="form-group"><input id="stPhone" placeholder="Phone" class="form-input"></div>
+                <div class="flex justify-between" style="margin-top: 20px">
+                    <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
+                    <button class="btn btn-primary" onclick="App.handleAddStudent()">Save</button>
+                </div>
+            </div>
+        `;
+        this.openModal(modal);
+    },
+
+    handleAddStudent() {
+        const name = document.getElementById('stName').value;
+        const parent = document.getElementById('stParent').value;
+        const phone = document.getElementById('stPhone').value;
         if (name) {
             Store.addStudent({
                 fullName: name,
-                grade: "Grade 1",
-                parentName: "Unknown",
-                phone: "N/A"
+                parentName: parent,
+                phone: phone,
+                gradeId: 1,
             });
-            this.renderStudents(document.getElementById('main-content')); // Re-render
+            this.closeModal();
+            this.navigateTo('students');
         }
+    },
+
+    showEditStudentModal(id) {
+        const student = Store.getStudent(id);
+        if (!student) return;
+
+        const modal = `
+            <div class="card" style="width: 400px;">
+                <h3 style="margin-bottom: 20px;">Edit Student</h3>
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+                    <input id="editStName" value="${student.fullName}" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Parent Name</label>
+                    <input id="editStParent" value="${student.parentName}" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Phone</label>
+                    <input id="editStPhone" value="${student.phone}" class="form-input">
+                </div>
+                <div class="flex justify-between" style="margin-top: 20px">
+                    <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
+                    <button class="btn btn-primary" onclick="App.handleUpdateStudent(${id})">Update</button>
+                </div>
+            </div>
+        `;
+        this.openModal(modal);
+    },
+
+    handleUpdateStudent(id) {
+        const fullName = document.getElementById('editStName').value;
+        const parentName = document.getElementById('editStParent').value;
+        const phone = document.getElementById('editStPhone').value;
+
+        Store.updateStudent(id, { fullName, parentName, phone });
+        this.closeModal();
+        this.navigateTo('student_profile', id);
+    },
+
+    showAddClassModal() {
+        const teachers = Store.getTeachers();
+        const options = teachers.map(t => `<option value="${t.id}">${t.name} (${t.subject})</option>`).join('');
+
+        const modal = `
+            <div class="card" style="width: 400px;">
+                <h3 style="margin-bottom: 20px;">Add New Class</h3>
+                <div class="form-group">
+                    <label class="form-label">Class Name</label>
+                    <input id="clsName" placeholder="e.g. Grade 1A" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Assign Teacher</label>
+                    <select id="clsTeacher" class="form-input">
+                        <option value="">Select Teacher...</option>
+                        ${options}
+                    </select>
+                </div>
+                <div class="flex justify-between" style="margin-top: 20px">
+                    <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
+                    <button class="btn btn-primary" onclick="App.handleAddClass()">Save</button>
+                </div>
+            </div>
+        `;
+        this.openModal(modal);
+    },
+
+    handleAddClass() {
+        const name = document.getElementById('clsName').value;
+        const teacherId = document.getElementById('clsTeacher').value;
+        if (name) {
+            Store.addClass({ name, teacherId: teacherId ? parseInt(teacherId) : null });
+            this.closeModal();
+            this.navigateTo('classes');
+        }
+    },
+
+    showAddTeacherModal() {
+        const modal = `
+            <div class="card" style="width: 400px;">
+                <h3 style="margin-bottom: 20px;">Add New Teacher</h3>
+                <div class="form-group"><input id="tName" placeholder="Full Name" class="form-input"></div>
+                <div class="form-group"><input id="tSubject" placeholder="Subject" class="form-input"></div>
+                <div class="form-group"><input id="tPhone" placeholder="Phone" class="form-input"></div>
+                <div class="flex justify-between" style="margin-top: 20px">
+                    <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
+                    <button class="btn btn-primary" onclick="App.handleAddTeacher()">Save</button>
+                </div>
+            </div>
+        `;
+        this.openModal(modal);
+    },
+
+    handleAddTeacher() {
+        const name = document.getElementById('tName').value;
+        const subject = document.getElementById('tSubject').value;
+        const phone = document.getElementById('tPhone').value;
+        if (name) {
+            Store.addTeacher({ name, subject, phone });
+            this.closeModal();
+            this.navigateTo('teachers');
+        }
+    },
+
+    showAddExamModal() {
+        const modal = `
+            <div class="card" style="width: 400px;">
+                <h3 style="margin-bottom: 20px;">Create New Exam</h3>
+                <div class="form-group"><input id="exName" placeholder="Exam Name" class="form-input"></div>
+                <div class="form-group"><input id="exSubject" placeholder="Subject" class="form-input"></div>
+                <div class="form-group"><input id="exDate" type="date" class="form-input"></div>
+                <div class="form-group"><input id="exMax" type="number" placeholder="Max Marks" class="form-input"></div>
+                <div class="flex justify-between" style="margin-top: 20px">
+                    <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
+                    <button class="btn btn-primary" onclick="App.handleAddExam()">Save</button>
+                </div>
+            </div>
+        `;
+        this.openModal(modal);
+    },
+
+    handleAddExam() {
+        const name = document.getElementById('exName').value;
+        const subject = document.getElementById('exSubject').value;
+        const date = document.getElementById('exDate').value;
+        const max = document.getElementById('exMax').value;
+        if (name && subject) {
+            Store.addExam({ name, subject, date, maxMarks: max || 100 });
+            this.closeModal();
+            this.navigateTo('exams');
+        }
+    },
+
+    handleSearch(query) {
+        const results = Store.searchStudents(query);
+        document.getElementById('studentsTableBody').innerHTML = this.generateStudentRows(results);
     },
 
     renderAttendance(container) {
