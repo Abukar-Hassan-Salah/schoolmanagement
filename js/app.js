@@ -23,7 +23,7 @@ const App = {
                     <div style="margin-bottom: 20px;">
                         <i data-feather="book-open" style="width: 48px; height: 48px; color: var(--primary);"></i>
                     </div>
-                    <h2 style="margin-bottom: 24px;">Dugsiga Manager</h2>
+                    <h2 style="margin-bottom: 24px;">School Manager</h2>
                     <form id="loginForm">
                         <div class="form-group">
                             <input type="text" id="username" class="form-input" placeholder="Username" required>
@@ -66,7 +66,7 @@ const App = {
                 <nav class="sidebar">
                     <div class="logo">
                         <i data-feather="book-open"></i>
-                        <span>Dugsiga</span>
+                        <span>SchoolMG</span>
                     </div>
                     <div class="nav-links">
                         <a href="#" onclick="App.navigateTo('dashboard')" class="nav-item ${this.state.currentView === 'dashboard' ? 'active' : ''}">
@@ -99,6 +99,7 @@ const App = {
                 </nav>
                 <main class="main-content" id="main-content">
                     <!-- Dynamic View Content -->
+                    <div class="flex justify-center items-center h-full"><span class="loader">Loading...</span></div>
                 </main>
             </div>
             <!-- Modal Container -->
@@ -110,7 +111,7 @@ const App = {
         this.navigateTo(this.state.currentView);
     },
 
-    navigateTo(view, data = null) {
+    async navigateTo(view, data = null) {
         this.state.currentView = view;
 
         document.querySelectorAll('.nav-item').forEach(el => {
@@ -119,17 +120,17 @@ const App = {
         });
 
         const container = document.getElementById('main-content');
-        container.innerHTML = '';
+        container.innerHTML = '<div style="padding: 20px;">Loading...</div>';
 
         switch (view) {
-            case 'dashboard': this.renderDashboard(container); break;
-            case 'students': this.renderStudents(container); break;
-            case 'student_profile': this.renderStudentProfile(container, data); break;
-            case 'classes': this.renderClasses(container); break;
-            case 'teachers': this.renderTeachers(container); break;
-            case 'attendance': this.renderAttendance(container); break;
-            case 'exams': this.renderExams(container); break;
-            case 'fees': this.renderFees(container); break;
+            case 'dashboard': await this.renderDashboard(container); break;
+            case 'students': await this.renderStudents(container); break;
+            case 'student_profile': await this.renderStudentProfile(container, data); break;
+            case 'classes': await this.renderClasses(container); break;
+            case 'teachers': await this.renderTeachers(container); break;
+            case 'attendance': await this.renderAttendance(container); break;
+            case 'exams': await this.renderExams(container); break;
+            case 'fees': await this.renderFees(container); break;
         }
 
         feather.replace();
@@ -151,8 +152,8 @@ const App = {
 
     // --- Views ---
 
-    renderDashboard(container) {
-        const stats = Store.getDashboardStats();
+    async renderDashboard(container) {
+        const stats = await Store.getDashboardStats();
 
         container.innerHTML = `
             <div class="fade-in">
@@ -220,8 +221,8 @@ const App = {
         });
     },
 
-    renderStudents(container) {
-        const students = Store.getStudents();
+    async renderStudents(container) {
+        const students = await Store.getStudents();
 
         container.innerHTML = `
             <div class="fade-in">
@@ -264,15 +265,15 @@ const App = {
         return students.map(s => `
             <tr>
                 <td>#${s.id}</td>
-                <td><span class="font-bold">${s.fullName}</span></td>
-                <td>${s.grade}</td>
+                <td><span class="font-bold">${s.full_name}</span></td>
+                <td>${s.grade_name || 'Unassigned'}</td>
                 <td>
                     <div class="flex flex-col">
-                        <span>${s.parentName}</span>
+                        <span>${s.parent_name}</span>
                         <span class="text-muted" style="font-size: 0.75rem;">${s.phone}</span>
                     </div>
                 </td>
-                <td><span class="badge badge-success">Active</span></td>
+                <td><span class="badge badge-success">${s.is_active ? 'Active' : 'Inactive'}</span></td>
                 <td>
                     <button class="btn btn-secondary" onclick="App.navigateTo('student_profile', ${s.id})">Profile</button>
                 </td>
@@ -280,11 +281,11 @@ const App = {
         `).join('');
     },
 
-    renderStudentProfile(container, studentId) {
-        const student = Store.getStudent(studentId);
-        const attendance = Store.getStudentAttendance(studentId);
-        const results = Store.getStudentResults(studentId);
-        const cls = Store.getStudentClass(student.gradeId);
+    async renderStudentProfile(container, studentId) {
+        const student = await Store.getStudent(studentId);
+        const attendance = await Store.getStudentAttendance(studentId);
+        const results = await Store.getStudentResults(studentId);
+        // const cls = Store.getStudentClass(student.grade_id); // we get grade_name inside student req
 
         // Calculate Stats
         const totalDays = attendance.length;
@@ -306,12 +307,12 @@ const App = {
                     <div class="card">
                         <h3 style="margin-bottom: 16px;">Personal Info</h3>
                         <div class="grid grid-cols-2 gap-md text-sm">
-                            <div><span class="text-muted">Name:</span> <br> <b>${student.fullName}</b></div>
+                            <div><span class="text-muted">Name:</span> <br> <b>${student.full_name}</b></div>
                             <div><span class="text-muted">ID:</span> <br> #${student.id}</div>
-                            <div><span class="text-muted">Class:</span> <br> ${cls ? cls.name : 'Unassigned'}</div>
-                            <div><span class="text-muted">Parent:</span> <br> ${student.parentName}</div>
+                            <div><span class="text-muted">Class:</span> <br> ${student.grade_name || 'Unassigned'}</div>
+                            <div><span class="text-muted">Parent:</span> <br> ${student.parent_name}</div>
                             <div><span class="text-muted">Phone:</span> <br> ${student.phone}</div>
-                            <div><span class="text-muted">Enrolled:</span> <br> ${student.enrollmentDate}</div>
+                            <div><span class="text-muted">Enrolled:</span> <br> ${student.enrollment_date}</div>
                         </div>
                     </div>
                     <div class="card">
@@ -358,10 +359,10 @@ const App = {
                             <tbody>
                                 ${results.length > 0 ? results.map(r => `
                                     <tr>
-                                        <td>${r.examName}</td>
+                                        <td>${r.exam_name}</td>
                                         <td>${r.subject}</td>
                                         <td><b>${r.score}</b></td>
-                                        <td>${r.maxMarks}</td>
+                                        <td>${r.max_marks}</td>
                                         <td><span class="badge ${r.score >= 50 ? 'badge-success' : 'badge-danger'}">
                                             ${r.score >= 90 ? 'A' : r.score >= 70 ? 'B' : r.score >= 50 ? 'C' : 'F'}
                                         </span></td>
@@ -375,8 +376,8 @@ const App = {
         `;
     },
 
-    renderClasses(container) {
-        const classes = Store.getClasses();
+    async renderClasses(container) {
+        const classes = await Store.getClasses();
         container.innerHTML = `
             <div class="fade-in">
                 <div class="page-header">
@@ -399,7 +400,7 @@ const App = {
                             ${classes.map(c => `
                                 <tr>
                                     <td><span class="font-bold">${c.name}</span></td>
-                                    <td>${c.teacherName}</td>
+                                    <td>${c.teacher_name || 'Unassigned'}</td>
                                     <td>-</td>
                                     <td><button class="btn btn-secondary">Edit</button></td>
                                 </tr>
@@ -411,8 +412,8 @@ const App = {
         `;
     },
 
-    renderTeachers(container) {
-        const teachers = Store.getTeachers();
+    async renderTeachers(container) {
+        const teachers = await Store.getTeachers();
         container.innerHTML = `
             <div class="fade-in">
                 <div class="page-header">
@@ -443,8 +444,8 @@ const App = {
         `;
     },
 
-    renderExams(container) {
-        const exams = Store.getExams();
+    async renderExams(container) {
+        const exams = await Store.getExams();
         container.innerHTML = `
             <div class="fade-in">
                  <div class="page-header">
@@ -470,7 +471,7 @@ const App = {
                                     <td><span class="font-bold">${e.name}</span></td>
                                     <td>${e.subject}</td>
                                     <td>${e.date}</td>
-                                    <td>${e.maxMarks}</td>
+                                    <td>${e.max_marks}</td>
                                     <td><button class="btn btn-secondary">Input Marks</button></td>
                                 </tr>
                             `).join('')}
@@ -483,40 +484,69 @@ const App = {
 
     // --- Action Modals ---
 
-    showAddStudentModal() {
+
+    async showAddStudentModal() {
+        const classes = await Store.getClasses();
+        let classOptions = '<option value="">Select Grade/Class...</option>';
+
+        if (classes.length === 0) {
+            classOptions = '<option value="" disabled>No classes found! Please add a class first.</option>';
+        } else {
+            classes.forEach(c => {
+                classOptions += `<option value="${c.id}">${c.name}</option>`;
+            });
+        }
+
         const modal = `
             <div class="card" style="width: 400px;">
                 <h3 style="margin-bottom: 20px;">Add New Student</h3>
                 <div class="form-group"><input id="stName" placeholder="Full Name" class="form-input"></div>
                 <div class="form-group"><input id="stParent" placeholder="Parent Name" class="form-input"></div>
                 <div class="form-group"><input id="stPhone" placeholder="Phone" class="form-input"></div>
+                <div class="form-group">
+                    <select id="stGrade" class="form-input">
+                        ${classOptions}
+                    </select>
+                </div>
+                
                 <div class="flex justify-between" style="margin-top: 20px">
                     <button class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
-                    <button class="btn btn-primary" onclick="App.handleAddStudent()">Save</button>
+                    ${classes.length > 0
+                ? '<button class="btn btn-primary" onclick="App.handleAddStudent()">Save</button>'
+                : '<button class="btn btn-disabled" disabled>Add Class First</button>'
+            }
                 </div>
+                ${classes.length === 0 ? '<p class="text-danger" style="margin-top:10px; font-size: 0.9em;">You must create a Class before adding students.</p>' : ''}
             </div>
         `;
         this.openModal(modal);
     },
 
-    handleAddStudent() {
+    async handleAddStudent() {
         const name = document.getElementById('stName').value;
         const parent = document.getElementById('stParent').value;
         const phone = document.getElementById('stPhone').value;
-        if (name) {
-            Store.addStudent({
-                fullName: name,
-                parentName: parent,
-                phone: phone,
-                gradeId: 1,
-            });
-            this.closeModal();
-            this.navigateTo('students');
+        const gradeId = document.getElementById('stGrade').value;
+
+        if (!name || !gradeId) {
+            alert("Please fill in Name and Select a Class");
+            return;
         }
+
+        await Store.addStudent({
+            fullName: name,
+            parentName: parent,
+            phone: phone,
+            gradeId: parseInt(gradeId),
+            enrollmentDate: new Date().toISOString().split('T')[0],
+            isActive: true
+        });
+        this.closeModal();
+        this.navigateTo('students');
     },
 
-    showEditStudentModal(id) {
-        const student = Store.getStudent(id);
+    async showEditStudentModal(id) {
+        const student = await Store.getStudent(id);
         if (!student) return;
 
         const modal = `
@@ -524,11 +554,11 @@ const App = {
                 <h3 style="margin-bottom: 20px;">Edit Student</h3>
                 <div class="form-group">
                     <label class="form-label">Full Name</label>
-                    <input id="editStName" value="${student.fullName}" class="form-input">
+                    <input id="editStName" value="${student.full_name}" class="form-input">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Parent Name</label>
-                    <input id="editStParent" value="${student.parentName}" class="form-input">
+                    <input id="editStParent" value="${student.parent_name}" class="form-input">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Phone</label>
@@ -543,18 +573,18 @@ const App = {
         this.openModal(modal);
     },
 
-    handleUpdateStudent(id) {
+    async handleUpdateStudent(id) {
         const fullName = document.getElementById('editStName').value;
         const parentName = document.getElementById('editStParent').value;
         const phone = document.getElementById('editStPhone').value;
 
-        Store.updateStudent(id, { fullName, parentName, phone });
+        await Store.updateStudent(id, { fullName, parentName, phone });
         this.closeModal();
         this.navigateTo('student_profile', id);
     },
 
-    showAddClassModal() {
-        const teachers = Store.getTeachers();
+    async showAddClassModal() {
+        const teachers = await Store.getTeachers();
         const options = teachers.map(t => `<option value="${t.id}">${t.name} (${t.subject})</option>`).join('');
 
         const modal = `
@@ -580,11 +610,11 @@ const App = {
         this.openModal(modal);
     },
 
-    handleAddClass() {
+    async handleAddClass() {
         const name = document.getElementById('clsName').value;
         const teacherId = document.getElementById('clsTeacher').value;
         if (name) {
-            Store.addClass({ name, teacherId: teacherId ? parseInt(teacherId) : null });
+            await Store.addClass({ name, teacherId: teacherId ? parseInt(teacherId) : null });
             this.closeModal();
             this.navigateTo('classes');
         }
@@ -606,12 +636,12 @@ const App = {
         this.openModal(modal);
     },
 
-    handleAddTeacher() {
+    async handleAddTeacher() {
         const name = document.getElementById('tName').value;
         const subject = document.getElementById('tSubject').value;
         const phone = document.getElementById('tPhone').value;
         if (name) {
-            Store.addTeacher({ name, subject, phone });
+            await Store.addTeacher({ name, subject, phone });
             this.closeModal();
             this.navigateTo('teachers');
         }
@@ -634,25 +664,25 @@ const App = {
         this.openModal(modal);
     },
 
-    handleAddExam() {
+    async handleAddExam() {
         const name = document.getElementById('exName').value;
         const subject = document.getElementById('exSubject').value;
         const date = document.getElementById('exDate').value;
         const max = document.getElementById('exMax').value;
         if (name && subject) {
-            Store.addExam({ name, subject, date, maxMarks: max || 100 });
+            await Store.addExam({ name, subject, date, maxMarks: max || 100 });
             this.closeModal();
             this.navigateTo('exams');
         }
     },
 
-    handleSearch(query) {
-        const results = Store.searchStudents(query);
+    async handleSearch(query) {
+        const results = await Store.searchStudents(query);
         document.getElementById('studentsTableBody').innerHTML = this.generateStudentRows(results);
     },
 
-    renderAttendance(container) {
-        const students = Store.getStudents();
+    async renderAttendance(container) {
+        const students = await Store.getStudents();
         const date = new Date().toISOString().split('T')[0];
 
         container.innerHTML = `
@@ -674,7 +704,7 @@ const App = {
                             <tbody>
                                 ${students.map(s => `
                                     <tr>
-                                        <td>${s.fullName}</td>
+                                        <td>${s.full_name}</td>
                                         <td>
                                             <div class="flex gap-md">
                                                 <label class="flex items-center gap-sm">
@@ -701,8 +731,8 @@ const App = {
         `;
     },
 
-    saveAttendance() {
-        const students = Store.getStudents();
+    async saveAttendance() {
+        const students = await Store.getStudents();
         const date = new Date().toISOString().split('T')[0];
         const records = students.map(s => {
             const radios = document.getElementsByName(`att_${s.id}`);
@@ -713,13 +743,13 @@ const App = {
             return { studentId: s.id, date, status };
         });
 
-        Store.recordAttendance(records);
+        await Store.recordAttendance(records);
         alert("Attendance Saved Successfully!");
         this.navigateTo('dashboard');
     },
 
-    renderFees(container) {
-        const fees = Store.getFees();
+    async renderFees(container) {
+        const fees = await Store.getFees();
 
         container.innerHTML = `
             <div class="fade-in">
@@ -752,16 +782,16 @@ const App = {
     generateFeeRows(fees) {
         return fees.map(f => `
             <tr>
-                <td>${f.studentName}</td>
+                <td>${f.student_name}</td>
                 <td>${f.month}</td>
-                <td>$${f.amountDue}</td>
+                <td>$${f.amount_due}</td>
                 <td>
                     <span class="badge ${f.status === 'Paid' ? 'badge-success' : 'badge-warning'}">
                         ${f.status}
                     </span>
                 </td>
                 <td>
-                    <button class="btn btn-secondary" onclick="App.toggleFee(${f.id})">
+                    <button class="btn btn-secondary" onclick="App.toggleFee(${f.id}, '${f.status}')">
                         ${f.status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
                     </button>
                 </td>
@@ -769,9 +799,9 @@ const App = {
         `).join('');
     },
 
-    toggleFee(id) {
-        Store.toggleFeeStatus(id);
-        const fees = Store.getFees();
+    async toggleFee(id, currentStatus) {
+        await Store.toggleFeeStatus(id, currentStatus);
+        const fees = await Store.getFees();
         document.getElementById('feesTableBody').innerHTML = this.generateFeeRows(fees);
     }
 };
